@@ -129,7 +129,7 @@ jobs:
             set -euo pipefail
             mkdir -p screenshots
             echo "--- signed release APK installs and launches ---"
-            adb install -r apks/wodooh-release.apk
+            adb install -r apks/wodooh-universal.apk
             adb shell am start -W -n com.wodooh.app/.MainActivity
             sleep 3
             adb shell pidof com.wodooh.app
