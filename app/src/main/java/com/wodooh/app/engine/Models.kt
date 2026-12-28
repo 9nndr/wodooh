@@ -149,7 +149,11 @@ object ModelStore {
         return d
     }
 
-    fun fileFor(context: Context, spec: ModelSpec, name: String): File = File(dir(context), "${spec.id}-$name")
+    /** Each model gets its own folder so ONNX external-weights files keep the names the graph expects. */
+    fun dirFor(context: Context, spec: ModelSpec): File =
+        File(dir(context), spec.id).apply { if (!exists()) mkdirs() }
+
+    fun fileFor(context: Context, spec: ModelSpec, name: String): File = File(dirFor(context, spec), name)
 
     fun installed(context: Context, spec: ModelSpec): Boolean = when (spec.kind) {
         ModelFileKind.ASSET -> true
@@ -160,8 +164,9 @@ object ModelStore {
     }
 
     fun delete(context: Context, spec: ModelSpec) {
-        spec.files.forEach { fileFor(context, spec, it.name).delete() }
         Ort.close(spec.id)
+        dirFor(context, spec).listFiles()?.forEach { it.delete() }
+        dirFor(context, spec).delete()
     }
 
     fun installedBytes(context: Context): Long =

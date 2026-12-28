@@ -1,48 +1,55 @@
 # وضوح — Wodooh
 
-An Android photo-enhancement app that runs a real neural network on the phone.
-No account, no upload, no quota, no payment tier: the app has no network permission at all.
+An Android photo app where every enhancement is a real neural model running **on the phone**.
+No account, no payment tier, no upload of the photo. Package `com.wodooh.app`, minSdk 30, arm64.
 
-Package `com.wodooh.app`, label **وضوح**, minSdk 30, arm64-v8a.
+Ten tools, each one a card he picks himself:
 
-## What it does
+| الأداة | What it does | Engine | Size |
+| --- | --- | --- | --- |
+| تحسين | noise, detail and colour in one pass | Real-ESRGAN general x4 v3 | 4.9 MB, inside the APK |
+| تكبير ×4 | 4x upscale, colours untouched | Real-ESRGAN general x4 v3 | inside the APK |
+| تكبير قوي | stronger detail on ordinary photos | Real-ESRGAN x4plus | 69 MB, download |
+| إزالة التشويش | real-photo denoise, no resize | SCUNet (color real GAN) | 77 MB, download |
+| ترميم الوجوه | face restoration on detected faces | CodeFormer (fp16) or GFPGAN v1.4 | 180 / 340 MB, download |
+| مسح شيء | erase what he paints over | LaMa | 208 MB, download |
+| تلوين | black and white to colour | siggraph17 colouriser | 130 MB, download |
+| تحسين الألوان | white balance, vibrance, tone | image pipeline, no model | 0 |
+| تباين ووضوح | local contrast and clarity | image pipeline, no model | 0 |
+| إزالة الضباب | dark-channel-prior dehazing | image pipeline, no model | 0 |
 
-Three taps: pick a photo (camera or gallery) → enhance → compare and save.
+Small models ship in the APK; the heavy ones are downloaded once into the app's own storage and
+then run offline. The models screen shows each model's real size, its state, and lets him delete it.
 
-- **ذكي (AI)** — Real-ESRGAN general x4 v3 (SRVGGNetCompact, 4.87 MB ONNX) through ONNX Runtime
-  Android. The photo is scaled to a 896 px working side, run through the model in overlapping
-  256 px tiles, stitched, then given a light auto-white-balance pass. Output is 4x the working
-  size (up to 3584 px long side).
-- **فوري (instant)** — no model: auto white balance, percentile tone stretch, edge-aware smoothing
-  and halo-clamped unsharp detail on the full resolution, in well under a second. Three strengths.
-- Before/after split view with a draggable divider, save to `Pictures/Wodooh`, share sheet,
-  recent results strip.
+## How the engines work
 
-Tiling matters: a full 4x float tensor for a phone photo would be hundreds of megabytes. Each
-tile's float output is written straight into the output bitmap and dropped, so peak memory stays
-around one tile plus the result bitmap (`largeHeap` is declared for big photos).
-
-## Why on-device
-
-The hosted options (Hugging Face ZeroGPU Spaces: 5 GPU-minutes/day on a free account, 2 minutes
-unauthenticated; Claid.ai and Cloudinary: expiring trial credits) cannot carry a photo app that
-gets used daily, and they need a card. The model runs locally, offline, unlimited.
+- **Tiled ONNX runner** (`engine/Tiled.kt`): a fully convolutional model is run over the photo in
+  overlapping 256 px tiles, each tile's float output written straight into the result bitmap, so a
+  phone never holds a whole 4x float tensor. Handles the 4x upscalers and the 1x denoiser alike.
+- **Faces** (`engine/FaceEngine.kt`): ML Kit finds the faces, each is cut out at 1.7x the box,
+  resized to 512, restored, and blended back through a soft oval so the seam never shows.
+- **Erase** (`engine/InpaintEngine.kt`): the photo and the painted mask are letterboxed to LaMa's
+  fixed 512x512, inpainted, then composited back only where the mask is.
+- **Colourise** (`engine/ColorizeEngine.kt`): the model sees only lightness and predicts the two
+  colour channels, which are upscaled and recombined with the original lightness, so detail is kept.
+- **Pipelines** (`engine/Pipelines.kt`): grey-world white balance, tone curves, vibrance, multi-scale
+  local contrast and dark-channel-prior dehazing (He et al.) at full resolution.
+- **Session** (`engine/SessionStore.kt`): the photo, the result, the mask, the chosen tool and the
+  split position are on disk, so leaving the app or the process being killed resumes exactly where
+  he was.
 
 ## Build
 
-CI: `.github/workflows/build-apk.yml` (GitHub Actions, public repo).
+`.github/workflows/build-apk.yml` on GitHub Actions (public repo). It verifies the bundled model is a
+real ONNX graph that upscales 4x, builds a signed release, then on an Android 11 (API 30) emulator:
+installs and launches the release APK, runs the instrumentation suite (every engine, plus a real
+download of SCUNet from the network and a denoise run), and drives the UI end to end with screenshots.
 
-- verifies the bundled model is a valid ONNX graph that really upscales 4x (`ci/check_model.py`)
-- builds a signed release (arm64) plus a universal release for the emulator
-- on an Android 11 (API 30) emulator: installs and launches the release APK, runs the engine
-  instrumentation test, then drives the whole UI (`ci/emu_check.py`): open a photo, enhance, save,
-  check MediaStore — with screenshots as an artifact
+The release keystore lives in the private repo `9nndr/wodooh-signing` and in this repo's Actions
+secrets. Every future build must use it or updates will not install over an existing install.
 
-The release keystore is not in this repo. It lives in the private repo `9nndr/wodooh-signing` and
-in this repo's Actions secrets (`KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
-Every future build must use it, or updates will not install over an existing install.
+## Licences
 
-## Model attribution
-
-`app/src/main/assets/model.onnx` is an ONNX export of `realesr-general-x4v3` from
-[xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause, © Xintao Wang.
+Real-ESRGAN (general x4v3, x4plus) — BSD-3-Clause, © Xintao Wang. SCUNet — Apache-2.0.
+CodeFormer — NTU S-Lab 1.0. GFPGAN — Apache-2.0. LaMa — Apache-2.0. siggraph17 colouriser —
+BSD-2-Clause (Zhang et al.). ML Kit face detection — Google Play services terms.
