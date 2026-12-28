@@ -90,27 +90,34 @@ def main():
     if not nodes:
         fatal("no UI nodes after launch")
 
-    btn = find(nodes, "طبّق")
+    # tap the apply button, and keep tapping until the busy overlay actually appears
+    btn = None
+    for attempt in range(4):
+        nodes = ui_nodes()
+        btn = find(nodes, "طبّق") or find(nodes, "apply")
+        if btn is None:
+            break
+        print("tap attempt", attempt + 1, "at", btn["x"], btn["y"])
+        adb("shell", "input", "tap", str(btn["x"]), str(btn["y"]))
+        time.sleep(4)
+        nodes = ui_nodes()
+        if find(nodes, "%") is not None or find(nodes, "شغال") is not None:
+            print("busy overlay appeared")
+            break
     if btn is None:
-        # the sample may not have been picked up: open the picker and report it
         fatal("apply button not found on the editor screen")
         print(json.dumps(results, indent=2))
         return 1
-    adb("shell", "input", "tap", str(btn["x"]), str(btn["y"]))
-    print("tapped enhance")
+    shot("02_progress.png")
 
-    deadline = time.time() + 300
+    deadline = time.time() + 420
     saved_seen = False
-    last_shot = 0
     while time.time() < deadline:
         time.sleep(5)
         nodes = ui_nodes()
         if find(nodes, "حفظ") is not None:
             saved_seen = True
             break
-        if time.time() - last_shot > 25:
-            shot("02_progress.png")
-            last_shot = time.time()
 
     results["steps"]["enhance_finished"] = saved_seen
     shot("03_result.png")

@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -381,8 +383,8 @@ fun EditorScreen(
             if (result == null) {
                 Button(
                     onClick = { apply() },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).semantics { contentDescription = "apply" },
                     enabled = !busy && !needsDownload && !downloading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Palette.accent,
