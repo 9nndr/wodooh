@@ -78,13 +78,13 @@ fun HomeScreen(
         Spacer(Modifier.height(22.dp))
 
         Text(
-            "عشرة أدوات، موديلات حقيقية، كلها على جهازك.",
+            "أدوات حقيقية، موديلات حقيقية، والمعالجة على جهازك.",
             style = MaterialTheme.typography.headlineSmall,
             color = Palette.ink
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "تحسين، تكبير، ترميم وجوه، إزالة تشويش، مسح أشياء، تلوين، ضباب، ألوان وتباين. تختار الأداة بنفسك.",
+            "تحسين، تكبير، ترميم وجوه، إزالة تشويش، مسح أشياء، تلوين، ضباب، ألوان وتباين. تختار الأداة بنفسك. وفي أدوات أونلاين اختيارية بتوكن مجاني.",
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.muted
         )
@@ -148,7 +148,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
         Spacer(Modifier.height(12.dp))
         Text(
-            "المعالجة على جهازك. الإنترنت بيتستخدم بس لتحميل الموديلات التقيلة مرة واحدة.",
+            "المعالجة على جهازك. الإنترنت لتحميل الموديلات مرة واحدة، وأونلاين بس لو اخترت أداة أونلاين.",
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.muted
         )

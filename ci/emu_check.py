@@ -142,6 +142,29 @@ def main():
     else:
         fatal("save button missing after enhance")
 
+    # models screen: the two cloud provider cards must be there and say what they need
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(2)
+    nodes = ui_nodes()
+    models_btn = find(nodes, "الموديلات")
+    if models_btn is None:
+        results["warnings"].append("models entry not found on home")
+    else:
+        adb("shell", "input", "tap", str(models_btn["x"]), str(models_btn["y"]))
+        time.sleep(4)
+        shot("05_models.png")
+        nodes = ui_nodes()
+        hf = find(nodes, "Hugging Face")
+        rp = find(nodes, "Replicate")
+        results["steps"]["cloud_cards"] = bool(hf and rp)
+        if not (hf and rp):
+            results["warnings"].append("cloud provider cards missing on the models screen")
+        tok = find(nodes, "توكن")
+        results["steps"]["token_field"] = tok is not None
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+        shot("06_home.png")
+
     pid = adb("shell", "pidof", PKG).strip()
     results["steps"]["process_alive"] = bool(pid)
     if not pid:
