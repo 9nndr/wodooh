@@ -88,7 +88,6 @@ fun ModelsScreen(onBack: () -> Unit) {
 
         LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp)) {
             items(Models.all) { spec ->
-                key(spec.id + tick) {
                     ModelRow(
                         spec = spec,
                         installed = ModelStore.installed(context, spec),
@@ -120,7 +119,6 @@ fun ModelsScreen(onBack: () -> Unit) {
                         }
                     )
                     Spacer(Modifier.height(10.dp))
-                }
             }
             item {
                 error?.let {
