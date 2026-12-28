@@ -107,13 +107,15 @@ object FaceEngine {
 
         val tensor = OnnxTensor.createTensor(env, buf, longArrayOf(1, 3, 512, 512))
         val feed = HashMap<String, OnnxTensor>()
-        feed["input"] = tensor
         var w: OnnxTensor? = null
         if (spec.id == "codeformer") {
+            // CodeFormer takes the face as "x" plus a fidelity scalar "w" (0 = max restoration)
             val wt = OnnxTensor.createTensor(env, java.nio.DoubleBuffer.wrap(doubleArrayOf(0.7)), longArrayOf())
             w = wt
             feed["x"] = tensor
             feed["w"] = wt
+        } else {
+            feed["input"] = tensor
         }
         val result = try {
             session.run(feed)
