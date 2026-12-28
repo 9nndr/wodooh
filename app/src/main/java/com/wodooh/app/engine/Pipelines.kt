@@ -183,6 +183,48 @@ object Pipelines {
         return bitmapOf(out, w, h)
     }
 
+    /**
+     * The measured look of a punchy "AI" enhancement: shadows deepened, midtones lifted,
+     * highlights rolled off, saturation pulled back about 10%. It is a named look the user
+     * picks, never the default.
+     */
+    fun cinematic(src: Bitmap, strength: Float): Bitmap {
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+
+        // control points measured from a reference pair, in 0..1
+        val xs = floatArrayOf(0f, 0.12f, 0.25f, 0.45f, 0.70f, 0.88f, 1f)
+        val ys = floatArrayOf(0f, 0.05f, 0.16f, 0.52f, 0.82f, 0.90f, 0.94f)
+        val lut = IntArray(256)
+        for (v in 0 until 256) {
+            val x = v / 255f
+            var i = 0
+            while (i < xs.size - 2 && x > xs[i + 1]) i++
+            val t = ((x - xs[i]) / (xs[i + 1] - xs[i])).coerceIn(0f, 1f)
+            val smooth = t * t * (3f - 2f * t)
+            val y = ys[i] + (ys[i + 1] - ys[i]) * smooth
+            val mixed = x + (y - x) * strength
+            lut[v] = (mixed * 255f).toInt().coerceIn(0, 255)
+        }
+
+        val desat = 0.10f * strength
+        val out = IntArray(w * h)
+        for (i in 0 until w * h) {
+            val p = px[i]
+            val r0 = lut[(p shr 16) and 0xFF]
+            val g0 = lut[(p shr 8) and 0xFF]
+            val b0 = lut[p and 0xFF]
+            val luma = (r0 * 77 + g0 * 150 + b0 * 29) shr 8
+            val r = (r0 + (luma - r0) * desat).toInt().coerceIn(0, 255)
+            val g = (g0 + (luma - g0) * desat).toInt().coerceIn(0, 255)
+            val b = (b0 + (luma - b0) * desat).toInt().coerceIn(0, 255)
+            out[i] = (p and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
+        }
+        return bitmapOf(out, w, h)
+    }
+
     private fun bitmapOf(px: IntArray, w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bmp.setPixels(px, 0, w, 0, 0, w, h)

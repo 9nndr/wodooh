@@ -85,6 +85,20 @@ object Tools {
         kind = ToolKind.PIPELINE,
         modelId = null
     )
+    val upscale16 = Tool(
+        id = "upscale16",
+        title = "تكبير خارق",
+        subtitle = "×16 للصور الصغيرة",
+        kind = ToolKind.MODEL,
+        modelId = Models.realEsrGeneral.id
+    )
+    val cinematic = Tool(
+        id = "cinematic",
+        title = "سينمائي",
+        subtitle = "لون وتباين قوي",
+        kind = ToolKind.PIPELINE,
+        modelId = null
+    )
     val dehaze = Tool(
         id = "dehaze",
         title = "إزالة الضباب",
@@ -93,7 +107,7 @@ object Tools {
         modelId = null
     )
 
-    val all = listOf(enhance, upscale, upscalePlus, denoise, face, erase, colorize, colour, contrast, dehaze)
+    val all = listOf(enhance, upscale, upscale16, upscalePlus, denoise, face, erase, colorize, colour, cinematic, contrast, dehaze)
 
     fun byId(id: String?): Tool = all.firstOrNull { it.id == id } ?: enhance
 
@@ -112,6 +126,7 @@ object Tools {
                 "colour" -> Pipelines.colour(src, strength)
                 "contrast" -> Pipelines.contrast(src, strength)
                 "dehaze" -> Pipelines.dehaze(src, strength)
+                "cinematic" -> Pipelines.cinematic(src, strength)
                 else -> src.copy(Bitmap.Config.ARGB_8888, false)
             }
             ToolKind.FACE -> {
@@ -131,6 +146,17 @@ object Tools {
                         Tiled.run(s, "image", src, 1, 256, 16, 1024, isActive, onProgress)
                     }
                     "colorize" -> ColorizeEngine.run(context, spec, src, isActive, onProgress)
+                    "upscale16" -> {
+                        // two passes of the 4x model: for small photos only, and the second pass
+                        // must not be downscaled back, so its work side is the whole first result
+                        val side = maxOf(src.width, src.height)
+                        if (side > 320) throw IllegalStateException("الأداة دي للصور الصغيرة (٣٢٠ بكسل أو أقل). استخدم تكبير ×4.")
+                        val s = Ort.session(context, spec)
+                        val first = Tiled.run(s, "input", src, 4, 256, 24, 896, isActive) { onProgress(it / 2) }
+                        val second = Tiled.run(s, "input", first, 4, 256, 24, 4096, isActive) { onProgress(50 + it / 2) }
+                        if (second !== first) first.recycle()
+                        second
+                    }
                     "enhance" -> {
                         val s = Ort.session(context, spec)
                         val raw = Tiled.run(s, "input", src, 4, 256, 24, 896, isActive, onProgress)

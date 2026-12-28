@@ -73,6 +73,19 @@ class EngineTest {
     }
 
     @Test
+    fun chainedUpscaleReachesSixteen() {
+        val out = runTool("upscale16", 96, 72)
+        assertEquals(96 * 16, out.width)
+        assertEquals(72 * 16, out.height)
+    }
+
+    @Test
+    fun cinematicLookRuns() {
+        val out = runTool("cinematic", 240, 160)
+        assertEquals(240, out.width)
+    }
+
+    @Test
     fun bundledModelIsRegistered() {
         assertEquals("realesr-general", Models.realEsrGeneral.id)
         assertTrue(Models.all.size >= 7)
