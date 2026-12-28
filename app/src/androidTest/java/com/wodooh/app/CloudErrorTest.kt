@@ -31,6 +31,7 @@ class CloudErrorTest {
             assertTrue("reason not Arabic: ${e.arabic}", e.arabic.contains("توكن"))
             assertTrue("provider missing", e.provider == "Hugging Face")
             assertTrue("raw text empty", e.raw.isNotBlank())
+            assertTrue("step missing: ${e.step}", e.step == "التوكن")
         }
     }
 

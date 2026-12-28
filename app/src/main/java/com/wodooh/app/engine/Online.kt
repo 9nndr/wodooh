@@ -30,8 +30,9 @@ class CloudError(
     val arabic: String,
     val provider: String,
     val code: String?,
-    val raw: String
-) : Exception("$provider ${code ?: "-"} $arabic")
+    val raw: String,
+    val step: String? = null
+) : Exception("$provider ${code ?: "-"} ${step ?: "-"} $arabic")
 
 /**
  * The two hosted providers. They are extras: every offline tool keeps working with no network
@@ -63,7 +64,7 @@ object Online {
 
     private fun reason(code: Int): String = when (code) {
         400 -> "المزوّد رفض الطلب نفسه."
-        401, 403 -> "التوكن مرفوض. اتأكد إنه متسجل صح ومعه صلاحية الاستدعاء."
+        401, 403 -> "التوكن مرفوض. اتأكد إنه Personal Access Token ومعه صلاحية Inference Providers."
         402 -> "رصيد حسابك على المزوّد خلص."
         404 -> "الموديل مش متاح على المزوّد دلوقتي."
         413 -> "الصورة كبيرة على المزوّد."
@@ -73,90 +74,106 @@ object Online {
         else -> "المزوّد رفض الطلب."
     }
 
-    private fun failure(provider: String, code: Int, body: ByteArray, detail: String?): CloudError {
+    private fun failure(provider: String, code: Int, body: ByteArray, detail: String?, step: String?): CloudError {
         val text = (detail ?: String(body, Charsets.UTF_8)).trim()
         return CloudError(
             arabic = "$provider رجّع $code: " + reason(code),
             provider = provider,
             code = code.toString(),
-            raw = text.take(1200).ifBlank { "HTTP $code" }
+            raw = text.take(1200).ifBlank { "HTTP $code" },
+            step = step
         )
     }
 
-    private fun network(provider: String, t: Throwable): CloudError = when (t) {
+    private fun network(provider: String, t: Throwable, step: String): CloudError = when (t) {
         is UnknownHostException -> CloudError(
             "مفيش نت، أو سيرفر $provider مش متاح دلوقتي. الصورة عندك زي ما هي، جرب تاني لما النت يرجع.",
-            provider, null, "UnknownHostException: " + (t.message ?: "")
+            provider, null, "UnknownHostException: " + (t.message ?: ""), step
         )
         is SocketTimeoutException -> CloudError(
             "$provider اتأخر في الرد. جرب تاني.",
-            provider, null, "SocketTimeoutException: " + (t.message ?: "")
+            provider, null, "SocketTimeoutException: " + (t.message ?: ""), step
         )
         is SSLException -> CloudError(
             "الاتصال بـ $provider اتقطع. جرب تاني.",
-            provider, null, "SSLException: " + (t.message ?: "")
+            provider, null, "SSLException: " + (t.message ?: ""), step
         )
         is IOException -> CloudError(
             "الاتصال بـ $provider اتقطع قبل ما الرد يوصل.",
-            provider, null, t.toString()
+            provider, null, t.toString(), step
         )
-        else -> CloudError("حصلت مشكلة مع $provider.", provider, null, t.toString())
+        else -> CloudError("حصلت مشكلة مع $provider.", provider, null, t.toString(), step)
+    }
+
+    /** One POST to the HF router; network failures come back as a CloudError naming the step. */
+    private fun hfPost(token: String, body: ByteArray, contentType: String): Pair<Int, ByteArray> {
+        try {
+            val conn = URL(HF_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 120_000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", contentType)
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setFixedLengthStreamingMode(body.size)
+            conn.outputStream.use { it.write(body) }
+            val code = conn.responseCode
+            val bytes = readAll(conn)
+            conn.disconnect()
+            return code to bytes
+        } catch (t: Throwable) {
+            throw network("Hugging Face", t, "الاتصال")
+        }
     }
 
     /**
      * Hugging Face, free tier: segment the photo and return it with everything that is not the
-     * subject made transparent.
+     * subject made transparent. Each failure names the step it happened at, so a screenshot of the
+     * error says whether the token, the connection, the request, or the answer was the problem.
      */
     suspend fun cutout(context: Context, bitmap: Bitmap, onProgress: (Int) -> Unit): Bitmap =
         withContext(Dispatchers.IO) {
             val token = Secrets.load(context, HF_TOKEN)
                 ?: throw CloudError(
                     "محتاج توكن Hugging Face الأول. تقدر تجيبه مجانًا من huggingface.co/settings/tokens",
-                    "Hugging Face", null, "no token saved"
+                    "Hugging Face", null, "no token saved", "التوكن"
                 )
             onProgress(10)
+            val image = jpeg(bitmap)
             val payload = JSONObject()
-                .put("inputs", Base64.encodeToString(jpeg(bitmap), Base64.NO_WRAP))
+                .put("inputs", Base64.encodeToString(image, Base64.NO_WRAP))
                 .toString()
                 .toByteArray(Charsets.UTF_8)
-            val code: Int
-            val bytes: ByteArray
-            try {
-                val conn = URL(HF_URL).openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.doOutput = true
-                conn.connectTimeout = 20_000
-                conn.readTimeout = 120_000
-                conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.setRequestProperty("Accept", "application/json")
-                conn.setFixedLengthStreamingMode(payload.size)
-                conn.outputStream.use { it.write(payload) }
-                onProgress(45)
-                code = conn.responseCode
-                bytes = readAll(conn)
-                conn.disconnect()
-            } catch (t: Throwable) {
-                if (t is CloudError) throw t
-                throw network("Hugging Face", t)
+            onProgress(25)
+            var result = hfPost(token, payload, "application/json")
+            // some deployments only accept the photo as raw bytes; one retry, same picture
+            if (result.first == 400 || result.first == 415 || result.first == 422) {
+                onProgress(35)
+                result = hfPost(token, image, "image/jpeg")
             }
+            onProgress(55)
+            val code = result.first
+            val bytes = result.second
             if (code !in 200..299) {
                 val detail = runCatching {
                     JSONObject(String(bytes, Charsets.UTF_8)).optString("error")
                 }.getOrNull()
-                throw failure("Hugging Face", code, bytes, detail)
+                throw failure("Hugging Face", code, bytes, detail, "الرد")
             }
             onProgress(75)
-            val segments = runCatching { JSONArray(String(bytes, Charsets.UTF_8)) }.getOrNull()
+            val body = String(bytes, Charsets.UTF_8)
+            val segments = runCatching { JSONArray(body) }.getOrNull()
                 ?: throw CloudError(
-                    "رد Hugging Face مش مفهوم.", "Hugging Face", code.toString(),
-                    String(bytes, Charsets.UTF_8).take(600)
+                    "رد Hugging Face مش مفهوم. ممكن الموديل اتغير أو الحساب مش مفعّل للاستدعاءات.",
+                    "Hugging Face", code.toString(), body.take(600), "الرد"
                 )
             val alpha = unionAlpha(segments, bitmap.width, bitmap.height)
                 ?: throw CloudError(
-                    "Hugging Face مالقاش جسم في الصورة.", "Hugging Face", code.toString(),
-                    String(bytes, Charsets.UTF_8).take(600)
+                    "Hugging Face مالقاش جسم في الصورة. جرب صورة فيها شخص أو حاجة واضحة.",
+                    "Hugging Face", code.toString(), body.take(600), "الرد"
                 )
+            onProgress(90)
             val out = bitmap.copy(Bitmap.Config.ARGB_8888, true)
             Canvas(out).drawBitmap(
                 alpha, 0f, 0f,
@@ -213,7 +230,7 @@ object Online {
             val token = Secrets.load(context, REPLICATE_TOKEN)
                 ?: throw CloudError(
                     "محتاج توكن Replicate. ريبليكيت محتاج كارت للاستخدام الحقيقي.",
-                    "Replicate", null, "no token saved"
+                    "Replicate", null, "no token saved", "التوكن"
                 )
             onProgress(10)
             val dataUri = "data:image/jpeg;base64," + Base64.encodeToString(jpeg(bitmap, 90), Base64.NO_WRAP)
@@ -240,12 +257,12 @@ object Online {
                 conn.disconnect()
             } catch (t: Throwable) {
                 if (t is CloudError) throw t
-                throw network("Replicate", t)
+                throw network("Replicate", t, "الاتصال")
             }
             val json = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
             if (code !in 200..299) {
                 val detail = json?.optString("detail")?.takeIf { it.isNotBlank() }
-                throw failure("Replicate", code, bytes, detail)
+                throw failure("Replicate", code, bytes, detail, "الرد")
             }
             val output = json?.opt("output")
             val url = when (output) {
@@ -254,7 +271,7 @@ object Online {
                 else -> null
             } ?: throw CloudError(
                 "Replicate مارجّعش صورة.", "Replicate", code.toString(),
-                String(bytes, Charsets.UTF_8).take(600)
+                String(bytes, Charsets.UTF_8).take(600), "الرد"
             )
             onProgress(75)
             val imageBytes = try {
@@ -265,11 +282,11 @@ object Online {
                 imageConn.disconnect()
                 b
             } catch (t: Throwable) {
-                throw network("Replicate", t)
+                throw network("Replicate", t, "تنزيل النتيجة")
             }
             BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
                 ?: throw CloudError(
-                    "رد Replicate مش صورة.", "Replicate", code.toString(), url
+                    "رد Replicate مش صورة.", "Replicate", code.toString(), url, "تنزيل النتيجة"
                 )
         }
 }

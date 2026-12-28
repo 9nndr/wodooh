@@ -643,7 +643,11 @@ private fun CloudErrorCard(err: CloudError) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    err.code?.let { "${err.provider} · كود $it" } ?: err.provider,
+                    listOfNotNull(
+                        err.provider,
+                        err.code?.let { "كود $it" },
+                        err.step?.let { "خطوة: $it" }
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = Palette.muted
                 )
