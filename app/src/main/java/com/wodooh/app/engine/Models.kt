@@ -49,7 +49,7 @@ object Models {
             ModelFile(
                 "RealESRGAN_x4.onnx",
                 "https://huggingface.co/Meeperomi/RealESRGAN_x4-onnx/resolve/main/RealESRGAN_x4.onnx",
-                69_400_000
+                69_464_831
             )
         ),
         kind = ModelFileKind.DOWNLOAD,
@@ -113,9 +113,9 @@ object Models {
         purpose = "مسح شيء من الصورة",
         files = listOf(
             ModelFile(
-                "lama.onnx",
-                "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama.onnx",
-                197_900_000
+                "lama_fp32.onnx",
+                "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx",
+                208_044_816
             )
         ),
         kind = ModelFileKind.DOWNLOAD,
@@ -128,9 +128,9 @@ object Models {
         purpose = "تلوين الصور الأبيض والأسود",
         files = listOf(
             ModelFile(
-                "colorizer.onnx",
-                "https://huggingface.co/Tinigon/manga-colorizer-onnx/resolve/main/colorizer.onnx",
-                122_900_000
+                "colorizer_siggraph17.onnx",
+                "https://github.com/9nndr/wodooh/releases/download/models-v1/colorizer_siggraph17.onnx",
+                136_408_490
             )
         ),
         kind = ModelFileKind.DOWNLOAD,
