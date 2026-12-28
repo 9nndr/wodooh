@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 
 /**
  * The heavy downloadable models are the ones he will judge first, so each one is
@@ -53,7 +54,7 @@ class DownloadedModelsTest {
         val spec = Models.byId("colorizer")!!
         val t = System.currentTimeMillis()
         val grey = Bitmap.createScaledBitmap(photoFromAssets(), 320, 480, true)
-        val out = Tools.run(ctx, Tools.colorize, spec, grey, null, 1f, { true }) {}
+        val out = runBlocking { Tools.run(ctx, Tools.colorize, spec, grey, null, 1f, { true }) {} }
         println("colorize ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
         assertEquals(320, out.width)
         Ort.close(spec.id)
@@ -69,7 +70,7 @@ class DownloadedModelsTest {
         android.graphics.Canvas(mask).drawRect(src.width * 0.25f, src.height * 0.55f, src.width * 0.75f, src.height * 0.95f,
             android.graphics.Paint().apply { color = Color.WHITE })
         val t = System.currentTimeMillis()
-        val out = Tools.run(ctx, Tools.erase, spec, src, mask, 1f, { true }) {}
+        val out = runBlocking { Tools.run(ctx, Tools.erase, spec, src, mask, 1f, { true }) {} }
         println("lama ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
         assertEquals(src.width, out.width)
         Ort.close(spec.id)
@@ -83,7 +84,7 @@ class DownloadedModelsTest {
         val src = Bitmap.createScaledBitmap(photoFromAssets(), 400, 600, true)
         val t = System.currentTimeMillis()
         try {
-            val out = Tools.run(ctx, Tools.face, spec, src, null, 1f, { true }) {}
+            val out = runBlocking { Tools.run(ctx, Tools.face, spec, src, null, 1f, { true }) {} }
             println("codeformer ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
             assertEquals(400, out.width)
         } finally {

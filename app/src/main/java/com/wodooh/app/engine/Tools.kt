@@ -3,7 +3,7 @@ package com.wodooh.app.engine
 import android.content.Context
 import android.graphics.Bitmap
 
-enum class ToolKind { MODEL, FACE, INPAINT, PIPELINE }
+enum class ToolKind { MODEL, FACE, INPAINT, PIPELINE, ONLINE }
 
 data class Tool(
     val id: String,
@@ -12,7 +12,8 @@ data class Tool(
     val kind: ToolKind,
     val modelId: String?,
     val alternativeModelId: String? = null,
-    val needsMask: Boolean = false
+    val needsMask: Boolean = false,
+    val provider: String? = null
 ) {
     val model: ModelSpec? get() = modelId?.let { Models.byId(it) }
     val alternativeModel: ModelSpec? get() = alternativeModelId?.let { Models.byId(it) }
@@ -107,11 +108,31 @@ object Tools {
         modelId = null
     )
 
-    val all = listOf(enhance, upscale, upscale16, upscalePlus, denoise, face, erase, colorize, colour, cinematic, contrast, dehaze)
+    val hfOnline = Tool(
+        id = "hf-online",
+        title = "تحسين سحابي",
+        subtitle = "Hugging Face · محتاج نت وتوكن",
+        kind = ToolKind.ONLINE,
+        modelId = null,
+        provider = Online.HF_TOKEN
+    )
+    val replicateOnline = Tool(
+        id = "replicate-online",
+        title = "ترميم سحابي",
+        subtitle = "Replicate · محتاج نت وتوكن",
+        kind = ToolKind.ONLINE,
+        modelId = null,
+        provider = Online.REPLICATE_TOKEN
+    )
+
+    val all = listOf(
+        enhance, upscale, upscale16, upscalePlus, denoise, face, erase, colorize,
+        colour, cinematic, contrast, dehaze, hfOnline, replicateOnline
+    )
 
     fun byId(id: String?): Tool = all.firstOrNull { it.id == id } ?: enhance
 
-    fun run(
+    suspend fun run(
         context: Context,
         tool: Tool,
         model: ModelSpec?,
@@ -137,6 +158,11 @@ object Tools {
                 val spec = model ?: throw IllegalStateException("موديل المسح مش متحمّل")
                 val m = mask ?: throw IllegalStateException("ارسم على الجزء اللي عايز تمسحه")
                 InpaintEngine.run(context, spec, src, m, isActive, onProgress)
+            }
+            ToolKind.ONLINE -> when (tool.provider) {
+                Online.HF_TOKEN -> Online.huggingFace(context, src, onProgress)
+                Online.REPLICATE_TOKEN -> Online.replicate(context, src, onProgress)
+                else -> throw IllegalStateException("مزوّد غير معروف")
             }
             ToolKind.MODEL -> {
                 val spec = model ?: throw IllegalStateException("الموديل مش متحمّل")

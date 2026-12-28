@@ -25,6 +25,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wodooh.app.engine.ModelFileKind
+import com.wodooh.app.engine.Online
+import com.wodooh.app.engine.Secrets
 import com.wodooh.app.engine.ModelSpec
 import com.wodooh.app.engine.ModelStore
 import com.wodooh.app.engine.Models
@@ -87,6 +92,38 @@ fun ModelsScreen(onBack: () -> Unit) {
         }
 
         LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp)) {
+            item {
+                Text(
+                    "سحابي (اختياري)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.muted,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+            }
+            item {
+                ProviderCard(
+                    name = Online.HF_TOKEN,
+                    title = "Hugging Face",
+                    hint = "توكن مجاني من huggingface.co/settings/tokens. الحساب المجاني بيديك رصيد استدعاءات شهري، ومفيش كارت مطلوب.",
+                    tick = tick,
+                    onChanged = { tick++ }
+                )
+                Spacer(Modifier.height(10.dp))
+                ProviderCard(
+                    name = Online.REPLICATE_TOKEN,
+                    title = "Replicate",
+                    hint = "التوكن من replicate.com/account/api-tokens. ريبليكيت محتاج كارت للاستخدام الحقيقي، فمن غير كارت الاستدعاءات مش هتشتغل.",
+                    tick = tick,
+                    onChanged = { tick++ }
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "موديلات على الجهاز",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.muted,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             items(Models.all) { spec ->
                     ModelRow(
                         spec = spec,
@@ -188,6 +225,63 @@ private fun ModelRow(
                     color = Palette.accent,
                     trackColor = Palette.line
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderCard(
+    name: String,
+    title: String,
+    hint: String,
+    tick: Int,
+    onChanged: () -> Unit
+) {
+    val context = LocalContext.current
+    var draft by remember { mutableStateOf("") }
+    val saved = remember(tick) { Secrets.masked(context, name) }
+    Surface(
+        color = Palette.surface,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, Palette.line),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = Palette.ink)
+            Spacer(Modifier.height(4.dp))
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = Palette.muted)
+            Spacer(Modifier.height(10.dp))
+            if (saved != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("متوصّل · $saved", style = MaterialTheme.typography.bodyMedium, color = Palette.ink)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { Secrets.clear(context, name); onChanged() }) {
+                        Text("مسح", style = MaterialTheme.typography.labelSmall, color = Palette.accent)
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text("التوكن") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (draft.isNotBlank()) {
+                            Secrets.save(context, name, draft.trim())
+                            draft = ""
+                            onChanged()
+                        }
+                    },
+                    enabled = draft.isNotBlank(),
+                    shape = RoundedCornerShape(3.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color(0xFFFFFBF6))
+                ) { Text("احفظ", style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

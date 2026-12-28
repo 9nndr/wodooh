@@ -67,6 +67,8 @@ import com.wodooh.app.engine.ImageIo
 import com.wodooh.app.engine.ModelSpec
 import com.wodooh.app.engine.ModelStore
 import com.wodooh.app.engine.Models
+import com.wodooh.app.engine.Online
+import com.wodooh.app.engine.Secrets
 import com.wodooh.app.engine.SessionStore
 import com.wodooh.app.engine.Tool
 import com.wodooh.app.engine.ToolKind
@@ -307,6 +309,30 @@ fun EditorScreen(
             Spacer(Modifier.height(10.dp))
 
             val spec = activeModel
+            if (tool.kind == ToolKind.ONLINE) {
+                val provider = tool.provider
+                val connected = provider != null && Secrets.hasToken(context, provider)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (provider == Online.HF_TOKEN) "Hugging Face" else "Replicate",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Palette.ink
+                        )
+                        Text(
+                            if (connected) "متوصّل · " + (Secrets.masked(context, provider!!) ?: "") else "مش متوصّل",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (connected) Palette.muted else Palette.accent
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onModels,
+                        shape = RoundedCornerShape(3.dp),
+                        border = BorderStroke(1.dp, Palette.ink)
+                    ) { Text("التوكن", style = MaterialTheme.typography.labelSmall, color = Palette.ink) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             if (spec != null && tool.kind != ToolKind.PIPELINE) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -380,11 +406,13 @@ fun EditorScreen(
             }
 
             val needsDownload = spec != null && tool.kind != ToolKind.PIPELINE && !ModelStore.installed(context, spec)
+            val needsToken = tool.kind == ToolKind.ONLINE &&
+                (tool.provider == null || !Secrets.hasToken(context, tool.provider!!))
             if (result == null) {
                 Button(
                     onClick = { apply() },
                     modifier = Modifier.fillMaxWidth().height(52.dp).semantics { contentDescription = "apply" },
-                    enabled = !busy && !needsDownload && !downloading,
+                    enabled = !busy && !needsDownload && !downloading && !needsToken,
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Palette.accent,
@@ -396,6 +424,7 @@ fun EditorScreen(
                     Text(
                         when {
                             busy -> "شغال…"
+                            needsToken -> "محتاج توكن الأول"
                             needsDownload -> "حمّل الموديل الأول"
                             tool.needsMask -> "امسح"
                             else -> "طبّق"
@@ -477,7 +506,9 @@ private fun ToolChip(tool: Tool, selected: Boolean, installed: Boolean, onClick:
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) Palette.line else Palette.muted
             )
-            if (tool.model != null && !installed) {
+            if (tool.kind == ToolKind.ONLINE) {
+                Text("سحابي", style = MaterialTheme.typography.labelSmall, color = Palette.accent)
+            } else if (tool.model != null && !installed) {
                 Text("تحميل", style = MaterialTheme.typography.labelSmall, color = Palette.accent)
             }
         }

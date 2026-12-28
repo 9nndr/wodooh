@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 
 /**
  * The downloaded models are half the app, so the download path is tested for real:
@@ -41,7 +42,7 @@ class DownloadTest {
         }
         val src = Bitmap.createBitmap(px, 128, 128, Bitmap.Config.ARGB_8888)
         val t = System.currentTimeMillis()
-        val out = Tools.run(ctx, Tools.denoise, spec, src, null, 1f, { true }) {}
+        val out = runBlocking { Tools.run(ctx, Tools.denoise, spec, src, null, 1f, { true }) {} }
         println("SCUNet denoise ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
         assertEquals(128, out.width)
         assertEquals(128, out.height)

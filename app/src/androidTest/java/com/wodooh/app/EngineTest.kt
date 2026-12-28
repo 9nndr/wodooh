@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 
 @RunWith(AndroidJUnit4::class)
 class EngineTest {
@@ -29,7 +30,7 @@ class EngineTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val tool = Tools.byId(toolId)
         val started = System.currentTimeMillis()
-        val out = Tools.run(ctx, tool, tool.model, testBitmap(w, h), null, 1f, { true }) {}
+        val out = runBlocking { Tools.run(ctx, tool, tool.model, testBitmap(w, h), null, 1f, { true }) {} }
         println("$toolId -> ${out.width}x${out.height} in ${System.currentTimeMillis() - started}ms")
         return out
     }
