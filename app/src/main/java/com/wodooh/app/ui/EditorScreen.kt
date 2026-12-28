@@ -311,7 +311,7 @@ fun EditorScreen(
             val spec = activeModel
             if (tool.kind == ToolKind.ONLINE) {
                 val provider = tool.provider
-                val connected = provider != null && Secrets.hasToken(context, provider)
+                val connected = provider != null && Online.hasToken(context, provider)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -407,7 +407,7 @@ fun EditorScreen(
 
             val needsDownload = spec != null && tool.kind != ToolKind.PIPELINE && !ModelStore.installed(context, spec)
             val needsToken = tool.kind == ToolKind.ONLINE &&
-                (tool.provider == null || !Secrets.hasToken(context, tool.provider!!))
+                (tool.provider == null || !Online.hasToken(context, tool.provider!!))
             if (result == null) {
                 Button(
                     onClick = { apply() },
