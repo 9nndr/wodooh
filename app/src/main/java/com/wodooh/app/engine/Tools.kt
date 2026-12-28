@@ -1,0 +1,149 @@
+package com.wodooh.app.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+
+enum class ToolKind { MODEL, FACE, INPAINT, PIPELINE }
+
+data class Tool(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val kind: ToolKind,
+    val modelId: String?,
+    val alternativeModelId: String? = null,
+    val needsMask: Boolean = false
+) {
+    val model: ModelSpec? get() = modelId?.let { Models.byId(it) }
+    val alternativeModel: ModelSpec? get() = alternativeModelId?.let { Models.byId(it) }
+}
+
+object Tools {
+
+    val enhance = Tool(
+        id = "enhance",
+        title = "تحسين",
+        subtitle = "تشويش وتفاصيل ولون",
+        kind = ToolKind.MODEL,
+        modelId = Models.realEsrGeneral.id
+    )
+    val upscale = Tool(
+        id = "upscale",
+        title = "تكبير ×4",
+        subtitle = "حجم أكبر بنفس اللون",
+        kind = ToolKind.MODEL,
+        modelId = Models.realEsrGeneral.id
+    )
+    val upscalePlus = Tool(
+        id = "upscale-plus",
+        title = "تكبير قوي",
+        subtitle = "Real-ESRGAN x4plus",
+        kind = ToolKind.MODEL,
+        modelId = Models.realEsrX4Plus.id
+    )
+    val denoise = Tool(
+        id = "denoise",
+        title = "إزالة التشويش",
+        subtitle = "SCUNet",
+        kind = ToolKind.MODEL,
+        modelId = Models.scunet.id
+    )
+    val face = Tool(
+        id = "face",
+        title = "ترميم الوجوه",
+        subtitle = "CodeFormer",
+        kind = ToolKind.FACE,
+        modelId = Models.codeFormer.id,
+        alternativeModelId = Models.gfpgan.id
+    )
+    val erase = Tool(
+        id = "erase",
+        title = "مسح شيء",
+        subtitle = "LaMa",
+        kind = ToolKind.INPAINT,
+        modelId = Models.lama.id,
+        needsMask = true
+    )
+    val colorize = Tool(
+        id = "colorize",
+        title = "تلوين",
+        subtitle = "أبيض وأسود إلى ألوان",
+        kind = ToolKind.MODEL,
+        modelId = Models.colorizer.id
+    )
+    val colour = Tool(
+        id = "colour",
+        title = "تحسين الألوان",
+        subtitle = "توازن ولون، بدون موديل",
+        kind = ToolKind.PIPELINE,
+        modelId = null
+    )
+    val contrast = Tool(
+        id = "contrast",
+        title = "تباين ووضوح",
+        subtitle = "بدون موديل",
+        kind = ToolKind.PIPELINE,
+        modelId = null
+    )
+    val dehaze = Tool(
+        id = "dehaze",
+        title = "إزالة الضباب",
+        subtitle = "بدون موديل",
+        kind = ToolKind.PIPELINE,
+        modelId = null
+    )
+
+    val all = listOf(enhance, upscale, upscalePlus, denoise, face, erase, colorize, colour, contrast, dehaze)
+
+    fun byId(id: String?): Tool = all.firstOrNull { it.id == id } ?: enhance
+
+    fun run(
+        context: Context,
+        tool: Tool,
+        model: ModelSpec?,
+        src: Bitmap,
+        mask: Bitmap?,
+        strength: Float,
+        isActive: () -> Boolean,
+        onProgress: (Int) -> Unit
+    ): Bitmap {
+        return when (tool.kind) {
+            ToolKind.PIPELINE -> when (tool.id) {
+                "colour" -> Pipelines.colour(src, strength)
+                "contrast" -> Pipelines.contrast(src, strength)
+                "dehaze" -> Pipelines.dehaze(src, strength)
+                else -> src.copy(Bitmap.Config.ARGB_8888, false)
+            }
+            ToolKind.FACE -> {
+                val spec = model ?: throw IllegalStateException("موديل الوجوه مش متحمّل")
+                FaceEngine.restore(context, spec, src, isActive, onProgress)
+            }
+            ToolKind.INPAINT -> {
+                val spec = model ?: throw IllegalStateException("موديل المسح مش متحمّل")
+                val m = mask ?: throw IllegalStateException("ارسم على الجزء اللي عايز تمسحه")
+                InpaintEngine.run(context, spec, src, m, isActive, onProgress)
+            }
+            ToolKind.MODEL -> {
+                val spec = model ?: throw IllegalStateException("الموديل مش متحمّل")
+                when (tool.id) {
+                    "denoise" -> {
+                        val s = Ort.session(context, spec)
+                        Tiled.run(s, "image", src, 1, 256, 16, 1024, isActive, onProgress)
+                    }
+                    "colorize" -> ColorizeEngine.run(context, spec, src, isActive, onProgress)
+                    "enhance" -> {
+                        val s = Ort.session(context, spec)
+                        val raw = Tiled.run(s, "input", src, 4, 256, 24, 896, isActive, onProgress)
+                        val balanced = FastPass.colourBalance(raw, strength)
+                        if (balanced !== raw) raw.recycle()
+                        balanced
+                    }
+                    else -> {
+                        val s = Ort.session(context, spec)
+                        Tiled.run(s, "input", src, 4, 256, 24, 896, isActive, onProgress)
+                    }
+                }
+            }
+        }
+    }
+}

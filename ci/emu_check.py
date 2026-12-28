@@ -90,10 +90,10 @@ def main():
     if not nodes:
         fatal("no UI nodes after launch")
 
-    btn = find(nodes, "حسّن الصورة")
+    btn = find(nodes, "طبّق")
     if btn is None:
         # the sample may not have been picked up: open the picker and report it
-        fatal("enhance button not found on the editor screen")
+        fatal("apply button not found on the editor screen")
         print(json.dumps(results, indent=2))
         return 1
     adb("shell", "input", "tap", str(btn["x"]), str(btn["y"]))

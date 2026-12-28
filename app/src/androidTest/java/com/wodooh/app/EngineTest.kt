@@ -4,9 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.wodooh.app.engine.Enhance
-import com.wodooh.app.engine.EnhanceMode
-import com.wodooh.app.engine.Strength
+import com.wodooh.app.engine.Models
+import com.wodooh.app.engine.Tools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,27 +25,56 @@ class EngineTest {
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    @Test
-    fun aiModeUpscalesFourTimes() {
+    private fun runTool(toolId: String, w: Int, h: Int): Bitmap {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val src = testBitmap(96, 72)
+        val tool = Tools.byId(toolId)
         val started = System.currentTimeMillis()
-        val out = Enhance.run(ctx, src, EnhanceMode.AI, Strength.NORMAL)
-        val ms = System.currentTimeMillis() - started
+        val out = Tools.run(ctx, tool, tool.model, testBitmap(w, h), null, 1f, { true }) {}
+        println("$toolId -> ${out.width}x${out.height} in ${System.currentTimeMillis() - started}ms")
+        return out
+    }
+
+    @Test
+    fun realEsrganModelRuns() {
+        val out = runTool("enhance", 96, 72)
         assertEquals(96 * 4, out.width)
         assertEquals(72 * 4, out.height)
         val px = IntArray(out.width * out.height)
         out.getPixels(px, 0, out.width, 0, 0, out.width, out.height)
         assertTrue("output is blank", px.any { it != px[0] })
-        println("AI out ${out.width}x${out.height} in ${ms}ms")
     }
 
     @Test
-    fun fastModeKeepsSize() {
-        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val src = testBitmap(240, 160)
-        val out = Enhance.run(ctx, src, EnhanceMode.FAST, Strength.NORMAL)
+    fun upscaleKeepsModelOutput() {
+        val out = runTool("upscale", 64, 48)
+        assertEquals(256, out.width)
+        assertEquals(192, out.height)
+    }
+
+    @Test
+    fun colourToolRuns() {
+        val out = runTool("colour", 240, 160)
         assertEquals(240, out.width)
-        assertEquals(160, out.height)
+    }
+
+    @Test
+    fun contrastToolRuns() {
+        val out = runTool("contrast", 240, 160)
+        assertEquals(240, out.width)
+    }
+
+    @Test
+    fun dehazeToolRuns() {
+        val out = runTool("dehaze", 240, 160)
+        assertEquals(240, out.width)
+        val px = IntArray(out.width * out.height)
+        out.getPixels(px, 0, out.width, 0, 0, out.width, out.height)
+        assertTrue(px.any { it != px[0] })
+    }
+
+    @Test
+    fun bundledModelIsRegistered() {
+        assertEquals("realesr-general", Models.realEsrGeneral.id)
+        assertTrue(Models.all.size >= 7)
     }
 }
