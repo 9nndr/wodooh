@@ -1,0 +1,176 @@
+name: Build Wodooh
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release for this build"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.version.outputs.version_code }}
+      version_name: ${{ steps.version.outputs.version_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Verify the bundled model really upscales 4x
+        run: |
+          set -euo pipefail
+          pip install --quiet onnxruntime numpy
+          python3 ci/check_model.py app/src/main/assets/model.onnx
+
+      - name: Write release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64}" ]; then echo "KEYSTORE_B64 secret is missing"; exit 1; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Assemble debug and test APKs
+        run: gradle assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Assemble universal release for the emulator
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle assembleRelease -Puniversal --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk universal-release.apk
+
+      - name: Assemble signed release (arm64)
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Read version and signature from the built APK
+        id: version
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          BADGING="$("$AAPT" dump badging "$APK" | head -1)"
+          VC="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")"
+          VN="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          echo "versionCode=$VC versionName=$VN"
+          echo "version_code=$VC" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VN" >> "$GITHUB_OUTPUT"
+          "$APKSIGNER" verify --print-certs "$APK" | head -6
+          stat -c '%s bytes' "$APK"
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: wodooh-apks
+          path: |
+            universal-release.apk
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wodooh-apks
+          path: apks
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator checks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            mkdir -p screenshots
+            echo "--- signed release APK installs and launches ---"
+            adb install -r apks/app-release.apk
+            adb shell am start -W -n com.wodooh.app/.MainActivity
+            sleep 3
+            adb shell pidof com.wodooh.app
+            adb shell screencap -p /sdcard/release_home.png
+            adb pull /sdcard/release_home.png screenshots/00_release_home.png || true
+            adb shell am force-stop com.wodooh.app
+            adb uninstall com.wodooh.app
+            echo "--- engine instrumentation ---"
+            adb install -r apks/app-debug.apk
+            adb install -r apks/app-debug-androidTest.apk
+            adb shell am instrument -w -e class com.wodooh.app.EngineTest com.wodooh.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            grep -q "OK (" instrument.txt
+            echo "--- full UI run: open a photo, enhance, save ---"
+            python3 ci/emu_check.py
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-api30
+          path: screenshots/
+
+  release:
+    needs: [ build, emulator ]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wodooh-apks
+          path: apks
+
+      - name: Publish immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VC: ${{ needs.build.outputs.version_code }}
+          VN: ${{ needs.build.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          TAG="v${VN}-${VC}"
+          cp apks/app/build/outputs/apk/release/app-release.apk wodooh.apk
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "refusing to overwrite a published build: tag $TAG already exists; bump versionCode"
+            exit 1
+          fi
+          gh release create "$TAG" wodooh.apk \
+            --title "وضوح $VN (versionCode $VC)" \
+            --notes "Signed release built from commit $GITHUB_SHA. Verified on an Android 11 (API 30) emulator: the release APK installs and launches, the Real-ESRGAN model runs a real 4x pass, and the app opens a photo, enhances it and saves it to the gallery. Installs over earlier builds signed with the same key."
