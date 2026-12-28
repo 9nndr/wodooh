@@ -150,7 +150,7 @@ object Tools {
                         // two passes of the 4x model: for small photos only, and the second pass
                         // must not be downscaled back, so its work side is the whole first result
                         val side = maxOf(src.width, src.height)
-                        if (side > 320) throw IllegalStateException("الأداة دي للصور الصغيرة (٣٢٠ بكسل أو أقل). استخدم تكبير ×4.")
+                        if (side > 256) throw IllegalStateException("الأداة دي للصور الصغيرة (٢٥٦ بكسل أو أقل). استخدم تكبير ×4.")
                         val s = Ort.session(context, spec)
                         val first = Tiled.run(s, "input", src, 4, 256, 24, 896, isActive) { onProgress(it / 2) }
                         val second = Tiled.run(s, "input", first, 4, 256, 24, 4096, isActive) { onProgress(50 + it / 2) }
