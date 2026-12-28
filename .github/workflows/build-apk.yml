@@ -83,15 +83,21 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK" | head -6
           stat -c '%s bytes' "$APK"
 
+      - name: Collect APKs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/wodooh-release.apk
+          cp universal-release.apk dist/wodooh-universal.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/wodooh-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/wodooh-debug-androidTest.apk
+          ls -l dist
+
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
           name: wodooh-apks
-          path: |
-            universal-release.apk
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          path: dist/
 
   emulator:
     needs: build
@@ -123,7 +129,7 @@ jobs:
             set -euo pipefail
             mkdir -p screenshots
             echo "--- signed release APK installs and launches ---"
-            adb install -r apks/app-release.apk
+            adb install -r apks/wodooh-release.apk
             adb shell am start -W -n com.wodooh.app/.MainActivity
             sleep 3
             adb shell pidof com.wodooh.app
@@ -132,8 +138,8 @@ jobs:
             adb shell am force-stop com.wodooh.app
             adb uninstall com.wodooh.app
             echo "--- engine instrumentation ---"
-            adb install -r apks/app-debug.apk
-            adb install -r apks/app-debug-androidTest.apk
+            adb install -r apks/wodooh-debug.apk
+            adb install -r apks/wodooh-debug-androidTest.apk
             adb shell am instrument -w -e class com.wodooh.app.EngineTest com.wodooh.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             grep -q "OK (" instrument.txt
             echo "--- full UI run: open a photo, enhance, save ---"
@@ -166,7 +172,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${VN}-${VC}"
-          cp apks/app/build/outputs/apk/release/app-release.apk wodooh.apk
+          cp apks/wodooh-release.apk wodooh.apk
           if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
             echo "refusing to overwrite a published build: tag $TAG already exists; bump versionCode"
             exit 1
