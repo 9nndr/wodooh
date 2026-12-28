@@ -140,7 +140,7 @@ jobs:
             echo "--- engine instrumentation ---"
             adb install -r apks/wodooh-debug.apk
             adb install -r apks/wodooh-debug-androidTest.apk
-            adb shell am instrument -w -e class com.wodooh.app.EngineTest com.wodooh.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            adb shell am instrument -w com.wodooh.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             grep -q "OK (" instrument.txt
             echo "--- full UI run: open a photo, enhance, save ---"
             python3 ci/emu_check.py
