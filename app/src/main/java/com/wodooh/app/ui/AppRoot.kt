@@ -52,28 +52,29 @@ fun AppRoot() {
         runCatching { context.startActivity(Intent.createChooser(intent, "مشاركة")) }
     }
 
-    // Debug builds only: the debug APK bundles a sample photo and opens it straight away,
-    // so an emulator run can exercise the whole pipeline without any file plumbing.
-    var sample by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    // Debug builds only: the debug APK bundles a sample photo, copies it into the cache and
+    // opens it through the same FileProvider URI path a picked photo takes, so the emulator
+    // run exercises the real decode code instead of a shortcut.
     LaunchedEffect(Unit) {
-        if (BuildConfig.DEBUG && sourceUri == null && sample == null) {
+        if (BuildConfig.DEBUG && sourceUri == null) {
             runCatching {
-                context.assets.open("sample.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
-            }.onSuccess { if (it != null) sample = it }
+                val sample = File(context.cacheDir, "captures/sample.jpg")
+                if (!sample.exists() || sample.length() == 0L) {
+                    sample.parentFile?.mkdirs()
+                    context.assets.open("sample.jpg").use { input ->
+                        sample.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                sourceUri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", sample)
+            }
         }
     }
 
     val current = sourceUri
-    val sampleBitmap = sample
-    if (current == null && sampleBitmap == null) {
+    if (current == null) {
         HomeScreen(onCamera = openCamera, onGallery = openGallery, onShare = share)
     } else {
-        BackHandler { sourceUri = null; sample = null }
-        EditorScreen(
-            uri = current,
-            initial = sampleBitmap,
-            onBack = { sourceUri = null; sample = null },
-            onShare = share
-        )
+        BackHandler { sourceUri = null }
+        EditorScreen(uri = current, onBack = { sourceUri = null }, onShare = share)
     }
 }

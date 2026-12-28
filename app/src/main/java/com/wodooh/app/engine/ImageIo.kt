@@ -17,8 +17,11 @@ object ImageIo {
 
     fun decode(context: Context, uri: Uri, maxLongSide: Int = 4096): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        // decodeStream returns null in bounds-only mode, so the stream is what we check here,
+        // never the return value of the lambda.
+        val boundsStream = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("مش قادر أفتح الصورة")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("الملف ده مش صورة")
 
         var sample = 1
@@ -27,7 +30,9 @@ object ImageIo {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        var bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        val imageStream = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("مش قادر أقرا الصورة")
+        var bmp: Bitmap = imageStream.use { BitmapFactory.decodeStream(it, null, opts) }
             ?: throw IllegalStateException("مش قادر أقرا الصورة")
 
         val orientation = try {

@@ -157,12 +157,6 @@ fun EditorScreen(uri: Uri?, initial: Bitmap? = null, onBack: () -> Unit, onShare
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع", tint = Palette.ink)
             }
             Text("وضوح", style = MaterialTheme.typography.titleLarge, color = Palette.ink)
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (mode == EnhanceMode.AI) "AI" else "فوري",
-                style = MaterialTheme.typography.labelSmall,
-                color = Palette.muted
-            )
         }
 
         Box(
