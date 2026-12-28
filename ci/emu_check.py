@@ -59,6 +59,8 @@ def ui_nodes():
                     "desc": n.get("content-desc") or "",
                     "x": (x1 + x2) // 2,
                     "y": (y1 + y2) // 2,
+                    "w": x2 - x1,
+                    "h": y2 - y1,
                 })
             return nodes
         time.sleep(1)
@@ -66,10 +68,11 @@ def ui_nodes():
 
 
 def find(nodes, needle):
-    for n in nodes:
-        if needle in n["text"] or needle in n["desc"]:
-            return n
-    return None
+    hits = [n for n in nodes
+            if (needle in n["text"] or needle in n["desc"]) and n.get("w", 0) > 20 and n.get("h", 0) > 20]
+    if not hits:
+        return None
+    return max(hits, key=lambda n: n["w"] * n["h"])
 
 
 def fatal(reason):
