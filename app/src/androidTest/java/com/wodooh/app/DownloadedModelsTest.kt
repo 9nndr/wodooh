@@ -20,6 +20,12 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DownloadedModelsTest {
 
+    /** A real photograph from the test APK's assets: the face model needs an actual face. */
+    private fun photoFromAssets(): Bitmap {
+        val ctx = InstrumentationRegistry.getInstrumentation().context
+        return ctx.assets.open("face.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
+    }
+
     private fun photo(w: Int, h: Int): Bitmap {
         val px = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
@@ -46,9 +52,10 @@ class DownloadedModelsTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val spec = Models.byId("colorizer")!!
         val t = System.currentTimeMillis()
-        val out = Tools.run(ctx, Tools.colorize, spec, photo(256, 192), null, 1f, { true }) {}
+        val grey = Bitmap.createScaledBitmap(photoFromAssets(), 320, 480, true)
+        val out = Tools.run(ctx, Tools.colorize, spec, grey, null, 1f, { true }) {}
         println("colorize ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
-        assertEquals(256, out.width)
+        assertEquals(320, out.width)
         Ort.close(spec.id)
     }
 
@@ -57,13 +64,14 @@ class DownloadedModelsTest {
         fetch("lama")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val spec = Models.byId("lama")!!
-        val src = photo(320, 240)
-        val mask = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
-        android.graphics.Canvas(mask).drawRect(80f, 60f, 200f, 180f, android.graphics.Paint().apply { color = Color.WHITE })
+        val src = Bitmap.createScaledBitmap(photoFromAssets(), 480, 720, true)
+        val mask = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(mask).drawRect(src.width * 0.25f, src.height * 0.55f, src.width * 0.75f, src.height * 0.95f,
+            android.graphics.Paint().apply { color = Color.WHITE })
         val t = System.currentTimeMillis()
         val out = Tools.run(ctx, Tools.erase, spec, src, mask, 1f, { true }) {}
         println("lama ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
-        assertEquals(320, out.width)
+        assertEquals(src.width, out.width)
         Ort.close(spec.id)
     }
 
@@ -72,16 +80,12 @@ class DownloadedModelsTest {
         fetch("codeformer")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val spec = Models.byId("codeformer")!!
-        val src = photo(320, 320)
+        val src = Bitmap.createScaledBitmap(photoFromAssets(), 400, 600, true)
         val t = System.currentTimeMillis()
         try {
             val out = Tools.run(ctx, Tools.face, spec, src, null, 1f, { true }) {}
             println("codeformer ${out.width}x${out.height} in ${System.currentTimeMillis() - t}ms")
-            assertEquals(320, out.width)
-        } catch (e: IllegalStateException) {
-            // a generated gradient has no faces; the model still has to load and report cleanly
-            println("codeformer: ${e.message}")
-            assertTrue(e.message?.contains("وجوه") == true)
+            assertEquals(400, out.width)
         } finally {
             Ort.close(spec.id)
         }
