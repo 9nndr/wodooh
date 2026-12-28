@@ -169,7 +169,7 @@ private fun ActionTile(
 @Composable
 private fun RecentThumb(uri: Uri, onClick: () -> Unit) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
+    val bitmap by produceState<Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.loadThumbnail(uri, Size(320, 320), null) }.getOrNull()
         }
