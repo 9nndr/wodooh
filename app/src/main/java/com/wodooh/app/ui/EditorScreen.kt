@@ -70,7 +70,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
-fun EditorScreen(uri: Uri, onBack: () -> Unit, onShare: (Uri) -> Unit) {
+fun EditorScreen(uri: Uri?, initial: Bitmap? = null, onBack: () -> Unit, onShare: (Uri) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -87,9 +87,14 @@ fun EditorScreen(uri: Uri, onBack: () -> Unit, onShare: (Uri) -> Unit) {
     var elapsedMs by remember(uri) { mutableLongStateOf(0L) }
     var job by remember(uri) { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(uri) {
+    LaunchedEffect(uri, initial) {
+        if (initial != null) {
+            original = initial
+            return@LaunchedEffect
+        }
+        val target = uri ?: return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            runCatching { ImageIo.decode(context, uri, 4096) }
+            runCatching { ImageIo.decode(context, target, 4096) }
                 .onSuccess { original = it }
                 .onFailure { error = it.message ?: "مش قادر أفتح الصورة" }
         }

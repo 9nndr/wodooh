@@ -52,28 +52,28 @@ fun AppRoot() {
         runCatching { context.startActivity(Intent.createChooser(intent, "مشاركة")) }
     }
 
-    // Debug builds only: if a sample photo was pushed to the app's external files dir,
-    // open it straight away so the emulator run can exercise the whole pipeline.
+    // Debug builds only: the debug APK bundles a sample photo and opens it straight away,
+    // so an emulator run can exercise the whole pipeline without any file plumbing.
+    var sample by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(Unit) {
-        if (BuildConfig.DEBUG && sourceUri == null) {
+        if (BuildConfig.DEBUG && sourceUri == null && sample == null) {
             runCatching {
-                val sample = File(context.cacheDir, "captures/sample.jpg")
-                if (!sample.exists() || sample.length() == 0L) {
-                    sample.parentFile?.mkdirs()
-                    context.assets.open("sample.jpg").use { input ->
-                        sample.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
-                sourceUri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", sample)
-            }
+                context.assets.open("sample.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.onSuccess { if (it != null) sample = it }
         }
     }
 
     val current = sourceUri
-    if (current == null) {
+    val sampleBitmap = sample
+    if (current == null && sampleBitmap == null) {
         HomeScreen(onCamera = openCamera, onGallery = openGallery, onShare = share)
     } else {
-        BackHandler { sourceUri = null }
-        EditorScreen(uri = current, onBack = { sourceUri = null }, onShare = share)
+        BackHandler { sourceUri = null; sample = null }
+        EditorScreen(
+            uri = current,
+            initial = sampleBitmap,
+            onBack = { sourceUri = null; sample = null },
+            onShare = share
+        )
     }
 }
