@@ -3,18 +3,20 @@
 An Android photo app where every enhancement is a real neural model running **on the phone**.
 No account, no payment tier, no upload of the photo. Package `com.wodooh.app`, minSdk 30, arm64.
 
-Ten tools, each one a card he picks himself:
+Twelve tools, each one a card he picks himself. The neutral tools stay neutral; the cinematic look is a choice, never applied by default:
 
 | الأداة | What it does | Engine | Size |
 | --- | --- | --- | --- |
-| تحسين | noise, detail and colour in one pass | Real-ESRGAN general x4 v3 | 4.9 MB, inside the APK |
+| تحسين | noise, detail and colour in one pass (neutral, the default) | Real-ESRGAN general x4 v3 | 4.9 MB, inside the APK |
 | تكبير ×4 | 4x upscale, colours untouched | Real-ESRGAN general x4 v3 | inside the APK |
+| تكبير خارق | ×16 for small photos: the model runs twice | Real-ESRGAN general x4 v3 | inside the APK |
 | تكبير قوي | stronger detail on ordinary photos | Real-ESRGAN x4plus | 69 MB, download |
 | إزالة التشويش | real-photo denoise, no resize | SCUNet (color real GAN) | 77 MB, download |
 | ترميم الوجوه | face restoration on detected faces | CodeFormer (fp16) or GFPGAN v1.4 | 180 / 340 MB, download |
 | مسح شيء | erase what he paints over | LaMa | 208 MB, download |
 | تلوين | black and white to colour | siggraph17 colouriser | 130 MB, download |
 | تحسين الألوان | white balance, vibrance, tone | image pipeline, no model | 0 |
+| سينمائي | a punchy look: shadows down, midtones up, highlights rolled off, saturation -10 | image pipeline, no model | 0 |
 | تباين ووضوح | local contrast and clarity | image pipeline, no model | 0 |
 | إزالة الضباب | dark-channel-prior dehazing | image pipeline, no model | 0 |
 
