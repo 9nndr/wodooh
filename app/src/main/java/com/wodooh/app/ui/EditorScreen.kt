@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -178,16 +179,27 @@ fun EditorScreen(uri: Uri?, initial: Bitmap? = null, onBack: () -> Unit, onShare
                     }
                 }
             } else {
-                CompareStage(
-                    before = src,
-                    after = result,
-                    split = split,
-                    onSplit = { split = it },
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (result != null) {
-                    StageLabel("قبل", Modifier.align(Alignment.BottomEnd).padding(14.dp))
-                    StageLabel("بعد", Modifier.align(Alignment.BottomStart).padding(14.dp))
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val aspect = src.width.toFloat() / src.height.toFloat()
+                    var boxW = maxWidth
+                    var boxH = maxWidth / aspect
+                    if (boxH > maxHeight) {
+                        boxH = maxHeight
+                        boxW = maxHeight * aspect
+                    }
+                    Box(Modifier.size(boxW, boxH)) {
+                        CompareStage(
+                            before = src,
+                            after = result,
+                            split = split,
+                            onSplit = { split = it },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (result != null) {
+                            StageLabel("قبل", Modifier.align(Alignment.BottomEnd).padding(12.dp))
+                            StageLabel("بعد", Modifier.align(Alignment.BottomStart).padding(12.dp))
+                        }
+                    }
                 }
                 if (busy) {
                     Box(
