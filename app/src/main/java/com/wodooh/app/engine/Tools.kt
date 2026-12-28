@@ -110,7 +110,7 @@ object Tools {
 
     val hfOnline = Tool(
         id = "hf-online",
-        title = "تحسين سحابي",
+        title = "قص الخلفية",
         subtitle = "Hugging Face · محتاج نت وتوكن",
         kind = ToolKind.ONLINE,
         modelId = null,
@@ -160,7 +160,7 @@ object Tools {
                 InpaintEngine.run(context, spec, src, m, isActive, onProgress)
             }
             ToolKind.ONLINE -> when (tool.provider) {
-                Online.HF_TOKEN -> Online.huggingFace(context, src, onProgress)
+                Online.HF_TOKEN -> Online.cutout(context, src, onProgress)
                 Online.REPLICATE_TOKEN -> Online.replicate(context, src, onProgress)
                 else -> throw IllegalStateException("مزوّد غير معروف")
             }

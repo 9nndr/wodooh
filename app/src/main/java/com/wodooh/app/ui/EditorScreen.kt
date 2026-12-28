@@ -3,6 +3,9 @@ package com.wodooh.app.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint as AndroidPaint
+import android.content.ClipData
+import android.content.Context
+import android.content.ClipboardManager
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,11 +61,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.wodooh.app.engine.CloudError
 import com.wodooh.app.engine.History
 import com.wodooh.app.engine.ImageIo
 import com.wodooh.app.engine.ModelSpec
@@ -100,6 +106,7 @@ fun EditorScreen(
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
     var error by remember { mutableStateOf<String?>(null) }
+    var cloudError by remember { mutableStateOf<CloudError?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var savedUri by remember { mutableStateOf<Uri?>(null) }
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -149,6 +156,7 @@ fun EditorScreen(
         job?.cancel()
         busy = true
         error = null
+        cloudError = null
         notice = null
         savedUri = null
         progress = if (tool.kind == ToolKind.PIPELINE) -1 else 0
@@ -164,9 +172,12 @@ fun EditorScreen(
                 split = 0.5f
                 withContext(Dispatchers.IO) { SessionStore.saveResult(context, out) }
                 persist(true)
+                if (tool.id == "hf-online") {
+                    notice = "الخلفية اتشالت. الحفظ بيطلع PNG بخلفية شفافة."
+                }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                error = t.message ?: t.toString()
+                if (t is CloudError) cloudError = t else error = t.message ?: t.toString()
             } finally {
                 busy = false
                 progress = -1
@@ -479,6 +490,10 @@ fun EditorScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
             }
+            cloudError?.let {
+                Spacer(Modifier.height(6.dp))
+                CloudErrorCard(it)
+            }
             notice?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.muted)
@@ -609,5 +624,50 @@ private fun CompareStage(before: Bitmap, after: Bitmap, split: Float, onSplit: (
         drawLine(Color(0xFFF6F2E9), Offset(sx, top), Offset(sx, top + dh), strokeWidth = 2.5f)
         drawCircle(Color(0xFFF6F2E9), radius = 15f, center = Offset(sx, top + dh / 2f))
         drawCircle(Palette.dark, radius = 5f, center = Offset(sx, top + dh / 2f))
+    }
+}
+
+/** A cloud failure: the reason in Arabic, the provider's own code, and the raw text to copy. */
+@Composable
+private fun CloudErrorCard(err: CloudError) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    Surface(
+        color = Palette.surface,
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, Palette.accent),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(err.arabic, style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    err.code?.let { "${err.provider} · كود $it" } ?: err.provider,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.muted
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        if (expanded) "اخفاء التفاصيل" else "التفاصيل",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Palette.ink
+                    )
+                }
+                TextButton(onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = err.code?.let { "${err.provider} $it\n${err.raw}" } ?: "${err.provider}\n${err.raw}"
+                    cm.setPrimaryClip(ClipData.newPlainText("wodooh", text))
+                }) {
+                    Text("انسخ", style = MaterialTheme.typography.labelSmall, color = Palette.ink)
+                }
+            }
+            if (expanded) {
+                SelectionContainer {
+                    Text(err.raw, style = MaterialTheme.typography.labelSmall, color = Palette.muted)
+                }
+            }
+        }
     }
 }

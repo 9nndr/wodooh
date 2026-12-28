@@ -104,7 +104,7 @@ fun ModelsScreen(onBack: () -> Unit) {
                 ProviderCard(
                     name = Online.HF_TOKEN,
                     title = "Hugging Face",
-                    hint = "توكن مجاني من huggingface.co/settings/tokens. الحساب المجاني بيديك رصيد استدعاءات شهري، ومفيش كارت مطلوب.",
+                    hint = "توكن مجاني من huggingface.co/settings/tokens. الحساب المجاني بيديك رصيد استدعاءات شهري، ومفيش كارت مطلوب. الأداة المجانية: قص الخلفية.",
                     tick = tick,
                     onChanged = { tick++ }
                 )

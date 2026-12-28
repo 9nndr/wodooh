@@ -76,18 +76,22 @@ object ImageIo {
     }
 
     fun saveToGallery(context: Context, bitmap: Bitmap, quality: Int = 96): Uri {
-        val name = "wodooh-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".jpg"
+        // a cutout keeps its transparency, so it has to leave as PNG, not JPEG
+        val keepAlpha = bitmap.hasAlpha()
+        val ext = if (keepAlpha) "png" else "jpg"
+        val name = "wodooh-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + "." + ext
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, if (keepAlpha) "image/png" else "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Wodooh")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: throw IllegalStateException("مش قادر أحفظ في المعرض")
+        val format = if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
         resolver.openOutputStream(uri)?.use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)) throw IllegalStateException("فشل الحفظ")
+            if (!bitmap.compress(format, quality, out)) throw IllegalStateException("فشل الحفظ")
         } ?: throw IllegalStateException("فشل الحفظ")
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
         resolver.update(uri, done, null, null)
