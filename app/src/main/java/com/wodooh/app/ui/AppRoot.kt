@@ -56,8 +56,14 @@ fun AppRoot() {
     // open it straight away so the emulator run can exercise the whole pipeline.
     LaunchedEffect(Unit) {
         if (BuildConfig.DEBUG && sourceUri == null) {
-            val sample = File(context.getExternalFilesDir(null), "sample.jpg")
-            if (sample.exists() && sample.length() > 0) {
+            runCatching {
+                val sample = File(context.cacheDir, "captures/sample.jpg")
+                if (!sample.exists() || sample.length() == 0L) {
+                    sample.parentFile?.mkdirs()
+                    context.assets.open("sample.jpg").use { input ->
+                        sample.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
                 sourceUri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", sample)
             }
         }

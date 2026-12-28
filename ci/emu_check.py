@@ -78,15 +78,7 @@ def fatal(reason):
 
 
 def main():
-    # a photo for the app to open (debug builds pick this up on launch).
-    # Android 11 blocks adb from writing into Android/data, so push to /data/local/tmp
-    # and copy it in as the app's own uid.
-    adb("push", SAMPLE, "/data/local/tmp/sample.jpg", check=True)
-    adb("shell", "run-as", PKG, "mkdir", "-p", f"/sdcard/Android/data/{PKG}/files", check=True)
-    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/sample.jpg",
-        f"/sdcard/Android/data/{PKG}/files/sample.jpg", check=True)
-    adb("shell", "run-as", PKG, "ls", "-l", f"/sdcard/Android/data/{PKG}/files")
-
+    # the debug build bundles its own sample photo and opens it on launch
     adb("logcat", "-c")
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", ACT, check=True)
